@@ -32,7 +32,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Paleta estilo HTTP Injector / Ultra Custom
         val bgDark = Color.parseColor("#0B0F19")
         val cardDark = Color.parseColor("#161D2E")
         val accentBlue = Color.parseColor("#1E88E5")
@@ -195,4 +194,133 @@ class MainActivity : Activity() {
             )
         }
 
-        logCard.addView(makeLabel("
+        logCard.addView(makeLabel("REGISTRO (LOG)", textGray))
+        tvLog = TextView(this).apply {
+            text = "[INFO] RobertoBHTTP-Custom iniciado correctamente."
+            textSize = 12f
+            setTextColor(accentGreen)
+            typeface = Typeface.MONOSPACE
+            setPadding(0, 12, 0, 0)
+        }
+        logCard.addView(tvLog)
+        root.addView(logCard)
+
+        scroll.addView(root)
+        setContentView(scroll)
+    }
+
+    private fun makeBox(fillColor: Int, strokeColor: Int, radius: Float): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(fillColor)
+            setStroke(3, strokeColor)
+            cornerRadius = radius
+        }
+    }
+
+    private fun makeLabel(text: String, color: Int, topPad: Int = 0): TextView {
+        return TextView(this).apply {
+            this.text = text
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(color)
+            setPadding(0, topPad, 0, 8)
+        }
+    }
+
+    private fun makeInput(hint: String, textColor: Int, hintColor: Int, bgColor: Int, borderColor: Int): EditText {
+        return EditText(this).apply {
+            this.hint = hint
+            setTextColor(textColor)
+            setHintTextColor(hintColor)
+            textSize = 14f
+            setPadding(24, 20, 24, 20)
+            background = makeBox(bgColor, borderColor, 16f)
+        }
+    }
+
+    private fun appendLog(msg: String) {
+        val current = tvLog.text.toString()
+        tvLog.text = "$current\n$msg"
+    }
+
+    private fun toggleConnection(accentBlue: Int, accentGreen: Int, accentRed: Int) {
+        isConnected = !isConnected
+        if (isConnected) {
+            val server = etServer.text.toString().trim()
+            val port = etPort.text.toString().trim()
+            if (server.isEmpty()) {
+                appendLog("[ERROR] Ingresa un servidor antes de conectar.")
+                isConnected = false
+                return
+            }
+            tvStatus.text = "CONECTADO"
+            tvStatus.setTextColor(accentGreen)
+            tvStatus.background = makeBox(Color.parseColor("#0B2A1A"), accentGreen, 20f)
+            btnConnect.text = "DESCONECTAR"
+            btnConnect.background = makeBox(accentRed, accentRed, 28f)
+            appendLog("[OK] Conectando a $server:$port ...")
+        } else {
+            tvStatus.text = "DESCONECTADO"
+            tvStatus.setTextColor(accentRed)
+            tvStatus.background = makeBox(Color.parseColor("#2A1215"), accentRed, 20f)
+            btnConnect.text = "CONECTAR"
+            btnConnect.background = makeBox(accentBlue, accentBlue, 28f)
+            appendLog("[INFO] Conexión detenida.")
+        }
+    }
+
+    private fun openImportPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, REQ_IMPORT)
+    }
+
+    private fun openExportPicker() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_TITLE, "config.bhttp")
+        }
+        startActivityForResult(intent, REQ_EXPORT)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data?.data == null) return
+        val uri: Uri = data.data!!
+
+        try {
+            if (requestCode == REQ_IMPORT) {
+                val inputStream = contentResolver.openInputStream(uri)
+                val reader = BufferedReader(InputStreamReader(inputStream, StandardCharsets.UTF_8))
+                val encoded = reader.readText().trim()
+                reader.close()
+
+                val decoded = String(Base64.decode(encoded, Base64.DEFAULT), StandardCharsets.UTF_8)
+                val json = JSONObject(decoded)
+                etServer.setText(json.optString("server", ""))
+                etPort.setText(json.optString("port", "80"))
+                etPayload.setText(json.optString("payload", ""))
+                appendLog("[OK] Configuración .bhttp importada.")
+            } else if (requestCode == REQ_EXPORT) {
+                val json = JSONObject().apply {
+                    put("server", etServer.text.toString().trim())
+                    put("port", etPort.text.toString().trim())
+                    put("payload", etPayload.text.toString())
+                }
+                val encoded = Base64.encodeToString(
+                    json.toString().toByteArray(StandardCharsets.UTF_8),
+                    Base64.NO_WRAP
+                )
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(encoded.toByteArray(StandardCharsets.UTF_8))
+                }
+                appendLog("[OK] Configuración exportada como .bhttp.")
+            }
+        } catch (e: Exception) {
+            appendLog("[ERROR] Archivo inválido: ${e.message}")
+        }
+    }
+}
