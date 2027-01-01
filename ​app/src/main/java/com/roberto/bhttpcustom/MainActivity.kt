@@ -1,82 +1,198 @@
 package com.roberto.bhttpcustom
 
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
+import android.text.InputType
+import android.util.Base64
+import android.view.Gravity
+import android.widget.*
 import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.nio.charset.StandardCharsets
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : Activity() {
 
     private lateinit var etServer: EditText
     private lateinit var etPort: EditText
     private lateinit var etPayload: EditText
+    private lateinit var btnConnect: Button
     private lateinit var tvStatus: TextView
+    private lateinit var tvLog: TextView
 
-    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let { leerConfiguracion(it) }
-    }
-
-    private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
-        uri?.let { guardarConfiguracion(it) }
-    }
+    private var isConnected = false
+    private val REQ_IMPORT = 1001
+    private val REQ_EXPORT = 1002
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val layout = LinearLayout(this).apply {
+        // Paleta estilo HTTP Injector / Ultra Custom
+        val bgDark = Color.parseColor("#0B0F19")
+        val cardDark = Color.parseColor("#161D2E")
+        val accentBlue = Color.parseColor("#1E88E5")
+        val accentGreen = Color.parseColor("#00E676")
+        val accentRed = Color.parseColor("#FF5252")
+        val textWhite = Color.parseColor("#FFFFFF")
+        val textGray = Color.parseColor("#90A4AE")
+        val borderColor = Color.parseColor("#2A354D")
+
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(bgDark)
+            isFillViewport = true
+        }
+
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 64, 48, 48)
+            setPadding(36, 40, 36, 40)
         }
 
-        val title = TextView(this).apply {
-            text = "RobertoBHTTP Custom"
+        // --- ENCABEZADO ---
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, 28)
+        }
+
+        val titleBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val tvTitle = TextView(this).apply {
+            text = "ROBERTO BHTTP"
             textSize = 22f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(accentBlue)
         }
 
-        etServer = EditText(this).apply { hint = "Servidor (ej. 107.170.38.227)" }
-        etPort = EditText(this).apply { hint = "Puerto (ej. 80 o 8080)" }
-        etPayload = EditText(this).apply { hint = "Payload BHTTP / HCR" }
+        val tvSubtitle = TextView(this).apply {
+            text = "Custom Tunnel • BHTTP / HCR"
+            textSize = 12f
+            setTextColor(textGray)
+        }
+
+        titleBox.addView(tvTitle)
+        titleBox.addView(tvSubtitle)
+
+        tvStatus = TextView(this).apply {
+            text = "DESCONECTADO"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(accentRed)
+            setPadding(22, 10, 22, 10)
+            background = makeBox(Color.parseColor("#2A1215"), accentRed, 20f)
+        }
+
+        header.addView(titleBox)
+        header.addView(tvStatus)
+        root.addView(header)
+
+        // --- BARRA DE IMPORTAR / EXPORTAR ---
+        val fileBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, 24)
+        }
 
         val btnImport = Button(this).apply {
-            text = "Importar archivo .bhttp"
-            setOnClickListener { importLauncher.launch(arrayOf("*/*")) }
+            text = "📥 IMPORTAR .BHTTP"
+            textSize = 12f
+            setTextColor(textWhite)
+            background = makeBox(cardDark, accentBlue, 18f)
+            layoutParams = LinearLayout.LayoutParams(0, 120, 1f).apply {
+                setMargins(0, 0, 12, 0)
+            }
+            setOnClickListener { openImportPicker() }
         }
 
         val btnExport = Button(this).apply {
-            text = "Exportar archivo .bhttp"
-            setOnClickListener { exportLauncher.launch("config.bhttp") }
+            text = "📤 EXPORTAR .BHTTP"
+            textSize = 12f
+            setTextColor(textWhite)
+            background = makeBox(cardDark, borderColor, 18f)
+            layoutParams = LinearLayout.LayoutParams(0, 120, 1f).apply {
+                setMargins(12, 0, 0, 0)
+            }
+            setOnClickListener { openExportPicker() }
         }
 
-        tvStatus = TextView(this).apply {
-            text = "Estado: Listo"
-            textSize = 14f
-            setPadding(0, 32, 0, 0)
+        fileBar.addView(btnImport)
+        fileBar.addView(btnExport)
+        root.addView(fileBar)
+
+        // --- TARJETA DE SERVIDOR Y PUERTO ---
+        val serverCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 28, 32, 28)
+            background = makeBox(cardDark, borderColor, 24f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, 0, 0, 24) }
         }
 
-        layout.addView(title)
-        layout.addView(etServer)
-        layout.addView(etPort)
-        layout.addView(etPayload)
-        layout.addView(btnImport)
-        layout.addView(btnExport)
-        layout.addView(tvStatus)
+        serverCard.addView(makeLabel("SERVIDOR (VPS / HOST)", textGray))
+        etServer = makeInput("Ej: tu-ip-o-dominio.com", textWhite, textGray, bgDark, borderColor)
+        serverCard.addView(etServer)
 
-        setContentView(ScrollView(this).apply { addView(layout) })
-    }
+        serverCard.addView(makeLabel("PUERTO (80 Claro / 8080 Tigo)", textGray, topPad = 20))
+        etPort = makeInput("80", textWhite, textGray, bgDark, borderColor).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText("80")
+        }
+        serverCard.addView(etPort)
 
-    private fun leerConfiguracion(uri: Uri) {
-        try {
-            val texto = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return
-            val json = JSONObject(texto)
-            etServer.setText(json.optString("server", ""))
-            etPort.setText(json.optString("port", ""))
-            etPayload.setText(json.optString("payload", ""))
-            tvStatus.text = "Estado: Configuración importada"
-        } catch (e: Exception) {
+        root.addView(serverCard)
+
+        // --- TARJETA DE PAYLOAD ---
+        val payloadCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 28, 32, 28)
+            background = makeBox(cardDark, borderColor, 24f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, 0, 0, 28) }
+        }
+
+        payloadCard.addView(makeLabel("PAYLOAD / CABECERA BHTTP", textGray))
+        etPayload = makeInput("GET / HTTP/1.1[crlf]Host: [host][crlf][crlf]", textWhite, textGray, bgDark, borderColor).apply {
+            minLines = 3
+            gravity = Gravity.TOP or Gravity.START
+        }
+        payloadCard.addView(etPayload)
+
+        root.addView(payloadCard)
+
+        // --- BOTÓN PRINCIPAL CONECTAR ---
+        btnConnect = Button(this).apply {
+            text = "CONECTAR"
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(textWhite)
+            background = makeBox(accentBlue, accentBlue, 28f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                145
+            ).apply { setMargins(0, 0, 0, 28) }
+            setOnClickListener { toggleConnection(accentBlue, accentGreen, accentRed) }
+        }
+        root.addView(btnConnect)
+
+        // --- CONSOLA / REGISTRO (LOG) ---
+        val logCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 22, 28, 22)
+            background = makeBox(Color.parseColor("#06090F"), borderColor, 20f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        logCard.addView(makeLabel("
