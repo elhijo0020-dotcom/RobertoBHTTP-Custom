@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace 'com.robertobhttp.custom'
+    namespace 'com.roberto.bhttpcustom'
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.robertobhttp.custom"
+        applicationId "com.roberto.bhttpcustom"
         minSdk 24
         targetSdk 34
         versionCode 1
